@@ -99,4 +99,4 @@ if "db_instance" in st.session_state:
         })
 
 else:
-    st.info("👈 Please configure your PostgreSQL credentials in the sidebar to begin.")
+    st.info("👈 Please configure your PostgreSQL/MySQL credentials in the sidebar to begin.")
