@@ -1,6 +1,7 @@
 import streamlit as st
 from src.ui import render_sidebar_connection
 from src.database import get_db_connection
+from src.agent import generate_sql_query, execute_and_format_answer
 
 
 # Page Configuration
@@ -48,7 +49,54 @@ if "db_instance" in st.session_state:
         else:
             st.warning("Connected, but no tables found in the database.")
             
-    st.info("Chat interface coming soon in our next sprint!")
+    # --- CHAT INTERFACE IMPLEMENTATION ---
+    st.write("---")
+    st.subheader("Chat with your Database")
+
+    # Initialize chat history in session state if it doesn't exist
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    # Display past chat messages from history on app rerun
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            # If the assistant message contains an associated SQL query, render it
+            if "sql" in message and message["sql"]:
+                with st.expander("View Executed SQL Query"):
+                    st.code(message["sql"], language = "sql")
+
+    # Accept dynamic user input
+    if user_query := st.chat_input("Ask a question about your data (e.g., 'Rank employees by salary inside each department')"):
+        
+        # Display user message in chat message container
+        with st.chat_message("user"):
+            st.markdown(user_query)
+        
+        # Add user message to chat history
+        st.session_state.messages.append({"role": "user", "content": user_query})
+
+        # Generate assistant response
+        with st.chat_message("assistant"):
+            # Step A: Generate the raw SQL text via Groq
+            with st.spinner("Analyzing schema and generating SQL query..."):
+                generated_sql = generate_sql_query(user_query, db)
+            
+            # Render the SQL immediately so the user can audit what the model is thinking
+            with st.expander("View Executed SQL Query", expanded = True):
+                st.code(generated_sql, language = "sql")
+            
+            # Step B: Run query against Postgres and synthesize natural text answer
+            with st.spinner("Running query and synthesizing results..."):
+                final_answer = execute_and_format_answer(user_query, generated_sql, db)
+                st.markdown(final_answer)
+        
+        # Add complete assistant payload to session history
+        st.session_state.messages.append({
+            "role": "assistant", 
+            "content": final_answer, 
+            "sql": generated_sql
+        })
 
 else:
     st.info("👈 Please configure your PostgreSQL credentials in the sidebar to begin.")
